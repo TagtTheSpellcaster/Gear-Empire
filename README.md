@@ -9,6 +9,8 @@
 
 **Gear & Empire** (Tabula Mundi Mechanica — 1889) e un gioco di strategia da tavolo a turni ispirato al classico Risiko, ambientato in un universo Steampunk vittoriano e racchiuso interamente in un singolo file HTML (`gear_and_empire.html`).
 
+[Puoi giocarci qui](https://tagtthespellcaster.github.io/Gear-Empire/)
+
 ---
 
 ## Caratteristiche Principali
