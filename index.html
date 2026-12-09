@@ -6,6 +6,7 @@
 <title>Gear & Empire — Cartografia Imperiale 1889</title>
 <script src="https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/topojson-client@3/dist/topojson-client.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/polygon-clipping@0.15.7/dist/polygon-clipping.umd.min.js"></script>
 <style>
   :root {
     --bg-wood: #14110e;
@@ -2584,6 +2585,7 @@
     400: "middle_east", 368: "middle_east", 364: "middle_east", 682: "middle_east", 887: "middle_east",
     512: "middle_east", 784: "middle_east", 634: "middle_east", 414: "middle_east",
     268: "middle_east", 51: "middle_east", 31: "middle_east",
+    156: "china",
     356: "india", 586: "india", 50: "india", 524: "india", 64: "india", 144: "india",
     764: "siam", 104: "siam", 418: "siam", 116: "siam", 704: "siam", 458: "siam",
     360: "indonesia", 626: "indonesia", 96: "indonesia", 608: "indonesia",
@@ -2625,6 +2627,313 @@
   /* =========================================================================
      3. COSTRUZIONE GEOGRAFICA CON D3.JS + TOPOJSON (WORLD-ATLAS 110M)
      ========================================================================= */
+
+  /* Paesi che coprono più territori di gioco. Ogni territorio è un poligono
+     [lon, lat] che ritaglia (intersezione booleana reale) il contorno del paese.
+     Le regioni sono una partizione senza sovrapposizioni: i bordi condivisi hanno
+     vertici identici, quindi non restano né buchi né sovrapposizioni.
+     - lonBase: dominio delle longitudini dopo il "dispiegamento" dell'antimeridiano
+       (0 = [0,360) per la Russia, che attraversa il meridiano 180°).
+     - shift: traslazione applicata ai vertici del pezzo dopo il ritaglio.
+     - island(lon, lat): territorio delle isole (anelli diversi da quello principale);
+       può restituire null per usare le regioni. */
+  const SPLIT_RULES = {
+    // CANADA: Terr. Nord-Ovest (>60°N), Alberta (BC+Alberta+Saskatchewan), Ontario (con Manitoba), Quebec (con Labrador e Marittime)
+    124: {
+      lonBase: -180,
+      regions: [
+        { id: "nw_terr", pts: [[-142, 60], [-79.5, 60], [-79.5, 75], [-142, 75]] },
+        { id: "alberta", pts: [[-142, 41], [-102, 41], [-102, 60], [-142, 60]] },
+        { id: "ontario", pts: [[-102, 41], [-74.7, 41], [-74.7, 45.0], [-74.6, 45.6], [-75.7, 45.45], [-77.1, 45.8], [-78.7, 46.3], [-79.5, 47.3], [-79.5, 60], [-102, 60]] },
+        { id: "quebec",  pts: [[-74.7, 41], [-50, 41], [-50, 75], [-79.5, 75], [-79.5, 47.3], [-78.7, 46.3], [-77.1, 45.8], [-75.7, 45.45], [-74.6, 45.6], [-74.7, 45.0]] }
+      ],
+      island: (lon, lat) => lat >= 60 ? "nw_terr" : lon < -102 ? "alberta" : lon < -79.5 ? "ontario" : "quebec"
+    },
+    // STATI UNITI: Alaska (anello separato), Occidentali / Orientali divisi lungo i confini statali (~94-97°O)
+    840: {
+      lonBase: -180,
+      regions: [
+        { id: "west_us", pts: [[-130, 24], [-94, 24], [-94, 29], [-94.4, 33.6], [-94.6, 37], [-95.5, 40.5], [-96.5, 43.5], [-97.3, 50.5], [-130, 50.5]] },
+        { id: "east_us", pts: [[-94, 24], [-60, 24], [-60, 50.5], [-97.3, 50.5], [-96.5, 43.5], [-95.5, 40.5], [-94.6, 37], [-94.4, 33.6], [-94, 29]] }
+      ],
+      island: (lon, lat) => lat < 30 ? "west_us" : "alaska"
+    },
+    // RUSSIA: Ucraina (Russia europea, fino agli Urali), Urali, Siberia, Čita (Transbaikalia/Amur), Jacuzia, Kamchatka (Estremo Oriente + Čukotka oltre il 180°)
+    643: {
+      lonBase: 0,
+      regions: [
+        { id: "ukraine",   pts: [[10, 40], [61, 40], [61, 50], [59, 52], [60, 56], [60.5, 62], [64, 67.5], [66.5, 69], [66.5, 85], [10, 85]] },
+        { id: "ural",      pts: [[61, 40], [84, 40], [84, 85], [66.5, 85], [66.5, 69], [64, 67.5], [60.5, 62], [60, 56], [59, 52], [61, 50]] },
+        { id: "siberia",   pts: [[84, 40], [106, 40], [106, 85], [84, 85]] },
+        { id: "irkutsk",   pts: [[106, 40], [145, 40], [145, 60], [106, 60]] },
+        { id: "yakutsk",   pts: [[106, 60], [150, 60], [150, 85], [106, 85]] },
+        { id: "kamchatka", pts: [[145, 40], [180, 40], [180, 85], [150, 85], [150, 60], [145, 60]] },
+        { id: "kamchatka", pts: [[180, 40], [215, 40], [215, 85], [180, 85]], shift: -360 }
+      ],
+      island: (lon, lat) => (lat > 69 && lon > 50 && lon < 70) ? "ural" : null   // Nuova Zemlja
+    },
+    // AUSTRALIA: Occidentale / Orientale lungo il meridiano 135°E (Tasmania all'Orientale)
+    36: {
+      lonBase: -180,
+      regions: [
+        { id: "west_aus", pts: [[110, -45], [135, -45], [135, -10], [110, -10]] },
+        { id: "east_aus", pts: [[135, -45], [156, -45], [156, -10], [135, -10]] }
+      ],
+      island: () => "east_aus"
+    }
+  };
+
+  /* Rende continua la sequenza di longitudini (nessun salto di 360° sull'antimeridiano) */
+  function unwrapRing(ring) {
+    const out = [[ring[0][0], ring[0][1]]];
+    for (let i = 1; i < ring.length; i++) {
+      let lon = ring[i][0];
+      const prev = out[i - 1][0];
+      while (lon - prev > 180) lon -= 360;
+      while (lon - prev < -180) lon += 360;
+      out.push([lon, ring[i][1]]);
+    }
+    return out;
+  }
+
+  /* Infittisce i lati lungo il cerchio massimo: i pezzi coincidono col tracciato
+     sferico di d3 e combaciano con i paesi non divisi (es. il 49° parallelo). */
+  function densifyGreatCircle(ring, stepDeg) {
+    const out = [];
+    for (let i = 0; i < ring.length - 1; i++) {
+      const a = ring[i], b = ring[i + 1];
+      out.push([a[0], a[1]]);
+      const dist = d3.geoDistance(a, b) * 180 / Math.PI;
+      const n = Math.ceil(dist / stepDeg);
+      if (n > 1) {
+        const interp = d3.geoInterpolate(a, b);
+        let prevLon = a[0];
+        for (let k = 1; k < n; k++) {
+          const p = interp(k / n);
+          let lon = p[0];
+          while (lon - prevLon > 180) lon -= 360;
+          while (lon - prevLon < -180) lon += 360;
+          out.push([lon, p[1]]);
+          prevLon = lon;
+        }
+      }
+    }
+    out.push([ring[ring.length - 1][0], ring[ring.length - 1][1]]);
+    return out;
+  }
+
+  /* Infittisce linearmente (i tagli seguono paralleli e meridiani, non cerchi massimi) */
+  function densifyLinear(pts, stepDeg) {
+    const out = [];
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[i], b = pts[(i + 1) % pts.length];
+      const n = Math.max(1, Math.ceil(Math.max(Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1])) / stepDeg));
+      for (let k = 0; k < n; k++) {
+        out.push([a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n]);
+      }
+    }
+    out.push([pts[0][0], pts[0][1]]);
+    return out;
+  }
+
+  /* L'intersezione elimina i vertici collineari (in lon/lat): sui meridiani i bordi
+     diventerebbero corde rette, diverse dalla curva proiettata e non combacianti con
+     i vicini. Si reinfittisce ogni anello già chiuso. */
+  function densifyClosed(ring, stepDeg) {
+    const out = [];
+    for (let i = 0; i < ring.length - 1; i++) {
+      const a = ring[i], b = ring[i + 1];
+      const n = Math.max(1, Math.ceil(Math.max(Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1])) / stepDeg));
+      for (let k = 0; k < n; k++) out.push([a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n]);
+    }
+    out.push([ring[ring.length - 1][0], ring[ring.length - 1][1]]);
+    return out;
+  }
+
+  function pointInPolygon(x, y, pts) {
+    let inside = false;
+    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+      const xi = pts[i][0], yi = pts[i][1], xj = pts[j][0], yj = pts[j][1];
+      if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside;
+    }
+    return inside;
+  }
+
+  function ringSignedArea(pts) {
+    let a = 0;
+    for (let i = 0; i < pts.length; i++) {
+      const p = pts[i], q = pts[(i + 1) % pts.length];
+      a += p[0] * q[1] - q[0] * p[1];
+    }
+    return a / 2;
+  }
+
+  function ringToPath(pts) {
+    return "M" + pts.map(p => p[0].toFixed(1) + "," + p[1].toFixed(1)).join("L") + "Z";
+  }
+
+  function splitCountryFeature(rule, feature, projection, outRings) {
+    const polys = feature.geometry.type === "Polygon" ? [feature.geometry.coordinates] : feature.geometry.coordinates;
+    const rawRings = polys.map(p => p[0]).filter(r => r && r.length >= 4);
+    const maxN = Math.max(...rawRings.map(r => r.length));
+    const canClip = typeof polygonClipping !== "undefined";
+
+    // Regioni infittite e pronte per l'intersezione (calcolate una volta per paese)
+    if (!rule._geoms) {
+      rule._geoms = rule.regions.map(r => ({
+        id: r.id,
+        shift: r.shift || 0,
+        pts: r.pts,
+        geom: [densifyLinear(r.pts, 1)]
+      }));
+    }
+
+    const pushRing = (id, lonlat, shift) => {
+      if (!outRings[id]) return;
+      const xy = [];
+      lonlat.forEach(([lon, lat]) => {
+        const p = projection([lon + shift, lat]);
+        if (!p || !isFinite(p[0]) || !isFinite(p[1])) return;
+        const prev = xy[xy.length - 1];
+        if (!prev || Math.abs(prev[0] - p[0]) > 0.04 || Math.abs(prev[1] - p[1]) > 0.04) xy.push(p);
+      });
+      if (xy.length >= 3 && Math.abs(ringSignedArea(xy)) >= 1.0) outRings[id].push(xy);
+    };
+
+    rawRings.forEach(raw => {
+      let crosses = false;
+      for (let i = 1; i < raw.length; i++) {
+        if (Math.abs(raw[i][0] - raw[i - 1][0]) > 180) { crosses = true; break; }
+      }
+
+      let ring = unwrapRing(raw);
+      // porta l'intero anello nel dominio di longitudini della regola
+      const meanLon = ring.reduce((s, p) => s + p[0], 0) / ring.length;
+      const meanLat = ring.reduce((s, p) => s + p[1], 0) / ring.length;
+      let k = 0;
+      while (meanLon + 360 * k < rule.lonBase) k++;
+      while (meanLon + 360 * k >= rule.lonBase + 360) k--;
+      if (k !== 0) ring = ring.map(p => [p[0] + 360 * k, p[1]]);
+      const mLon = meanLon + 360 * k;
+
+      const dense = densifyGreatCircle(ring, 0.5);
+      const isMain = raw.length === maxN;
+
+      if ((isMain || crosses) && canClip) {
+        const subject = [dense];
+        rule._geoms.forEach(r => {
+          let result;
+          try {
+            result = polygonClipping.intersection(subject, [r.geom[0]]);
+          } catch (e) {
+            console.warn("Ritaglio fallito per", r.id, e);
+            return;
+          }
+          result.forEach(poly => poly.forEach(rg => {
+            const closed = (rg[0][0] === rg[rg.length - 1][0] && rg[0][1] === rg[rg.length - 1][1]) ? rg : rg.concat([rg[0]]);
+            pushRing(r.id, densifyClosed(closed, 0.5), r.shift);
+          }));
+        });
+      } else {
+        // Isola (o ritaglio non disponibile): assegnata per intero
+        let id = rule.island ? rule.island(mLon, meanLat) : null;
+        if (!id) {
+          const hit = rule._geoms.find(r => pointInPolygon(mLon, meanLat, r.pts));
+          id = hit ? hit.id : rule._geoms[0].id;
+        }
+        const shift = mLon > 180 ? -360 : 0;
+        pushRing(id, dense, shift);
+      }
+    });
+  }
+
+  /* Parsing dei sotto-percorsi "M x,y L x,y ... Z" in anelli di coordinate */
+  function parsePathRings(d) {
+    const rings = [];
+    d.split("M").forEach(chunk => {
+      const nums = chunk.match(/-?\d*\.?\d+(?:e[-+]?\d+)?/gi);
+      if (!nums || nums.length < 6) return;
+      const ring = [];
+      for (let i = 0; i + 1 < nums.length; i += 2) ring.push([parseFloat(nums[i]), parseFloat(nums[i + 1])]);
+      rings.push(ring);
+    });
+    return rings;
+  }
+
+  /* Centro visivo del territorio: punto interno più lontano dal bordo (polo di
+     inaccessibilità), spostato verso il baricentro dell'area quasi equidistante,
+     così le pedine cadono al centro della parte massiccia e non a ridosso di un lato.
+     Il test dentro/fuori usa la regola pari-dispari, la stessa del riempimento SVG. */
+  function computeTokenAnchor(d) {
+    const rings = parsePathRings(d);
+    if (!rings.length) return null;
+
+    const segs = [];
+    rings.forEach(r => {
+      for (let i = 0; i < r.length; i++) {
+        const a = r[i], b = r[(i + 1) % r.length];
+        if (a[0] !== b[0] || a[1] !== b[1]) segs.push(a[0], a[1], b[0], b[1]);
+      }
+    });
+
+    const clearance = (x, y) => {
+      let inside = false, best = Infinity;
+      for (let i = 0; i < segs.length; i += 4) {
+        const x1 = segs[i], y1 = segs[i + 1], x2 = segs[i + 2], y2 = segs[i + 3];
+        if ((y1 > y) !== (y2 > y) && x < (x2 - x1) * (y - y1) / (y2 - y1) + x1) inside = !inside;
+        const dx = x2 - x1, dy = y2 - y1, l2 = dx * dx + dy * dy;
+        let t = l2 ? ((x - x1) * dx + (y - y1) * dy) / l2 : 0;
+        t = t < 0 ? 0 : t > 1 ? 1 : t;
+        const px = x1 + t * dx - x, py = y1 + t * dy - y;
+        const d2 = px * px + py * py;
+        if (d2 < best) best = d2;
+      }
+      return inside ? Math.sqrt(best) : -Math.sqrt(best);
+    };
+
+    const cells = [];
+    let best = { x: rings[0][0][0], y: rings[0][0][1], c: -Infinity };
+    rings.forEach(r => {
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      r.forEach(([x, y]) => { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); });
+      const step = Math.max(0.75, Math.min(2.5, Math.min(x1 - x0, y1 - y0) / 12));
+      for (let y = y0 + step / 2; y < y1; y += step) {
+        for (let x = x0 + step / 2; x < x1; x += step) {
+          const c = clearance(x, y);
+          if (c > 0) {
+            cells.push([x, y, c]);
+            if (c > best.c) best = { x, y, c };
+          }
+        }
+      }
+    });
+    if (best.c <= 0) return null;
+
+    // affinamento locale attorno al massimo
+    for (let pass = 0; pass < 2; pass++) {
+      const s = pass === 0 ? 0.5 : 0.2;
+      const cx0 = best.x, cy0 = best.y;
+      for (let dy = -2.5; dy <= 2.5; dy += s) {
+        for (let dx = -2.5; dx <= 2.5; dx += s) {
+          const c = clearance(cx0 + dx, cy0 + dy);
+          if (c > best.c) best = { x: cx0 + dx, y: cy0 + dy, c };
+        }
+      }
+    }
+
+    // baricentro dell'area con distanza dal bordo >= 88% del massimo, vicina al massimo
+    const reach = best.c * 2.5 + 4;
+    let sx = 0, sy = 0, n = 0;
+    cells.forEach(([x, y, c]) => {
+      if (c >= best.c * 0.88 && Math.hypot(x - best.x, y - best.y) <= reach) { sx += x; sy += y; n++; }
+    });
+    if (n > 0) {
+      const mx = sx / n, my = sy / n;
+      if (clearance(mx, my) >= best.c * 0.9) return { x: mx, y: my, c: best.c };
+    }
+    return { x: best.x, y: best.y, c: best.c };
+  }
+
   async function loadRealWorldAtlas() {
     const promptEl = document.getElementById("action-prompt");
     promptEl.innerHTML = "Incisione delle lastre cartografiche imperiali (D3-Geo &amp; World Atlas)...";
@@ -2650,49 +2959,19 @@
       const rawGeoms = world.objects.countries.geometries;
 
       const groupedGeoms = {};
-      const groupedPolys = {};
+      const splitRings = {};
       TERRITORIES_META.forEach(t => {
         groupedGeoms[t.id] = [];
-        groupedPolys[t.id] = [];
+        splitRings[t.id] = [];
       });
 
       rawGeoms.forEach(geom => {
         const idNum = Number(geom.id);
         if (idNum === 10) return;
 
-        if (idNum === 840 || idNum === 124 || idNum === 643 || idNum === 156 || idNum === 36) {
-          const feat = topojson.feature(world, geom);
-          if (idNum === 840) {
-            splitFeatureByLongitude(feat, (lon, lat) => {
-              if (lon < -130 || lat > 52) return "alaska";
-              return lon < -98 ? "west_us" : "east_us";
-            }, groupedPolys);
-          } else if (idNum === 124) {
-            splitFeatureByLongitude(feat, (lon, lat) => {
-              if (lat > 59.5) return "nw_terr";
-              if (lon < -102) return "alberta";
-              if (lon < -79) return "ontario";
-              return "quebec";
-            }, groupedPolys);
-          } else if (idNum === 643) {
-            splitFeatureByLongitude(feat, (lon) => {
-              if (lon < 0) return "kamchatka";
-              if (lon < 52) return "ukraine";
-              if (lon < 78) return "ural";
-              if (lon < 110) return "siberia";
-              if (lon < 138) return "yakutsk";
-              return "kamchatka";
-            }, groupedPolys);
-          } else if (idNum === 156) {
-            splitFeatureByLongitude(feat, (lon, lat) => {
-              if (lat > 47 && lon > 116) return "irkutsk";
-              return "china";
-            }, groupedPolys);
-          } else if (idNum === 36) {
-            splitFeatureByLongitude(feat, (lon) => {
-              return lon < 135 ? "west_aus" : "east_aus";
-            }, groupedPolys);
-          }
+        const rule = SPLIT_RULES[idNum];
+        if (rule) {
+          splitCountryFeature(rule, topojson.feature(world, geom), projection, splitRings);
         } else {
           const terrId = ISO_TO_TERRITORY[idNum];
           if (terrId && groupedGeoms[terrId]) {
@@ -2702,43 +2981,37 @@
       });
 
       TERRITORIES_META.forEach(t => {
+        const parts = [];
+
         if (groupedGeoms[t.id].length > 0) {
           const merged = topojson.merge(world, groupedGeoms[t.id]);
-          const dParts = extractRings(merged).map(rawRing => {
+          extractRings(merged).forEach(rawRing => {
             const ring = ensureCCWRing(rawRing);
-            if (ring.length < 4) return "";
+            if (ring.length < 4) return;
             const polyFeat = {
               type: "Feature",
               geometry: { type: "Polygon", coordinates: [ring] }
             };
             const bounds = pathGenerator.bounds(polyFeat);
-            if (!bounds || !isFinite(bounds[0][0]) || (bounds[1][0] - bounds[0][0]) > 750) {
-              return "";
-            }
-            return pathGenerator(polyFeat) || "";
-          }).filter(Boolean);
+            if (!bounds || !isFinite(bounds[0][0]) || (bounds[1][0] - bounds[0][0]) > 750) return;
+            const dStr = pathGenerator(polyFeat);
+            if (dStr) parts.push(dStr);
+          });
+        }
 
-          geoPathsByTerritory[t.id] = dParts.length > 0
-            ? dParts.join(" ")
-            : createFractalFallbackPath(t.cx, t.cy);
-        } else if (groupedPolys[t.id].length > 0) {
-          const dParts = groupedPolys[t.id].map(ring => {
-            const polyFeat = {
-              type: "Feature",
-              geometry: { type: "Polygon", coordinates: [ring] }
-            };
-            const bounds = pathGenerator.bounds(polyFeat);
-            if (!bounds || !isFinite(bounds[0][0]) || (bounds[1][0] - bounds[0][0]) > 750) {
-              return "";
-            }
-            return pathGenerator(polyFeat) || "";
-          }).filter(Boolean);
+        splitRings[t.id].forEach(r => parts.push(ringToPath(r)));
 
-          geoPathsByTerritory[t.id] = dParts.length > 0
-            ? dParts.join(" ")
-            : createFractalFallbackPath(t.cx, t.cy);
-        } else {
-          geoPathsByTerritory[t.id] = createFractalFallbackPath(t.cx, t.cy);
+        geoPathsByTerritory[t.id] = parts.length > 0
+          ? parts.join(" ")
+          : createFractalFallbackPath(t.cx, t.cy);
+      });
+
+      // Pedine al centro visivo della geometria reale di ciascun territorio
+      TERRITORIES_META.forEach(t => {
+        const a = computeTokenAnchor(geoPathsByTerritory[t.id]);
+        if (a) {
+          t.cx = Math.round(a.x * 10) / 10;
+          t.cy = Math.round(a.y * 10) / 10;
         }
       });
     } catch (err) {
@@ -2778,87 +3051,6 @@
     return [];
   }
 
-  function splitFeatureByLongitude(feat, classifierFn, groupedPolys) {
-    const rings = extractRings(feat.geometry);
-    rings.forEach(rawRing => {
-      const ring = ensureCCWRing(rawRing);
-      if (ring.length < 4) return;
-
-      let minLon = 180, maxLon = -180;
-      ring.forEach(([lon]) => {
-        if (lon < minLon) minLon = lon;
-        if (lon > maxLon) maxLon = lon;
-      });
-
-      if (maxLon - minLon > 22 && minLon > -170 && maxLon < 175) {
-        const subRegions = [
-          { id: "alaska",   box: [-179.5, 52, -130, 84] },
-          { id: "west_us",  box: [-130, 24, -98, 52] },
-          { id: "east_us",  box: [-98, 24, -65, 52] },
-          { id: "nw_terr",  box: [-145, 59.5, -52, 84] },
-          { id: "alberta",  box: [-145, 48, -102, 59.5] },
-          { id: "ontario",  box: [-102, 41, -79, 59.5] },
-          { id: "quebec",   box: [-79, 44, -52, 59.5] },
-          { id: "ukraine",  box: [18, 41, 52, 84] },
-          { id: "ural",     box: [52, 45, 78, 84] },
-          { id: "siberia",  box: [78, 48, 110, 84] },
-          { id: "yakutsk",  box: [110, 56, 138, 84] },
-          { id: "kamchatka",box: [138, 48, 179.5, 84] },
-          { id: "china",    box: [72, 18, 116, 54] },
-          { id: "china",    box: [116, 18, 136, 47] },
-          { id: "irkutsk",  box: [116, 47, 136, 55] },
-          { id: "west_aus", box: [110, -45, 135, -10] },
-          { id: "east_aus", box: [135, -45, 156, -10] }
-        ];
-
-        subRegions.forEach(reg => {
-          const [xMin, yMin, xMax, yMax] = reg.box;
-          const midLon = (xMin + xMax) / 2;
-          const midLat = (yMin + yMax) / 2;
-          if (classifierFn(midLon, midLat) !== reg.id) return;
-
-          const clipped = clipPolygonToBox(ring, xMin, yMin, xMax, yMax);
-          if (clipped.length >= 3) {
-            const norm = ensureCCWRing(clipped);
-            if (norm.length >= 4 && groupedPolys[reg.id]) {
-              groupedPolys[reg.id].push(norm);
-            }
-          }
-        });
-      } else {
-        let sumLon = 0, sumLat = 0;
-        ring.forEach(([lon, lat]) => { sumLon += lon; sumLat += lat; });
-        const targetId = classifierFn(sumLon / ring.length, sumLat / ring.length);
-        if (groupedPolys[targetId]) groupedPolys[targetId].push(ring);
-      }
-    });
-  }
-
-  function clipPolygonToBox(poly, xMin, yMin, xMax, yMax) {
-    let output = poly;
-    const edges = [
-      { inside: p => p[0] >= xMin, intersect: (a, b) => [xMin, a[1] + (b[1] - a[1]) * (xMin - a[0]) / (b[0] - a[0])] },
-      { inside: p => p[0] <= xMax, intersect: (a, b) => [xMax, a[1] + (b[1] - a[1]) * (xMax - a[0]) / (b[0] - a[0])] },
-      { inside: p => p[1] >= yMin, intersect: (a, b) => [a[0] + (b[0] - a[0]) * (yMin - a[1]) / (b[1] - a[1]), yMin] },
-      { inside: p => p[1] <= yMax, intersect: (a, b) => [a[0] + (b[0] - a[0]) * (yMax - a[1]) / (b[1] - a[1]), yMax] }
-    ];
-    for (const edge of edges) {
-      const input = output;
-      output = [];
-      if (input.length === 0) break;
-      let s = input[input.length - 1];
-      for (const e of input) {
-        if (edge.inside(e)) {
-          if (!edge.inside(s)) output.push(edge.intersect(s, e));
-          output.push(e);
-        } else if (edge.inside(s)) {
-          output.push(edge.intersect(s, e));
-        }
-        s = e;
-      }
-    }
-    return output;
-  }
 
   function createFractalFallbackPath(cx, cy) {
     const pts = [];
