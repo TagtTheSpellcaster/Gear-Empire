@@ -649,6 +649,15 @@
     transition: filter 0.16s ease, stroke-width 0.16s ease;
   }
 
+  /* Confini continentali: fascia piu' spessa (coste e confini interni restano a 1.05) */
+  .continent-border {
+    stroke: #d4af64;
+    stroke-width: 3.2;
+    stroke-linejoin: round;
+    stroke-linecap: butt;
+    pointer-events: none;
+  }
+
   .territory-group:hover .territory-base {
     filter: brightness(1.24) sepia(0.15);
     stroke: #ffe5a3;
@@ -771,8 +780,7 @@
     position: absolute;
     top: 14px;
     left: 50%;
-    transform: translateX(-50%);
-    width: 390px;
+    width: 300px;
     max-width: calc(100% - 110px);
     background: linear-gradient(180deg, rgba(36, 28, 20, 0.96) 0%, rgba(18, 14, 11, 0.96) 100%);
     border: 1.5px solid var(--brass-light);
@@ -792,8 +800,8 @@
   }
 
   @keyframes dispatchIn {
-    from { opacity: 0; transform: translate(-50%, -8px); }
-    to   { opacity: 1; transform: translate(-50%, 0); }
+    from { opacity: 0; transform: translateY(-8px); }
+    to   { opacity: 1; transform: translateY(0); }
   }
 
   .ai-dispatch-top {
@@ -1296,6 +1304,7 @@
             <g id="layer-graticule"></g>
             <g id="layer-sea-routes"></g>
             <g id="layer-territories" filter="url(#coastal-relief)"></g>
+            <g id="layer-continent-borders" style="pointer-events:none;"></g>
             <g id="layer-ai-vectors"></g>
             <g id="layer-tokens"></g>
             <g id="layer-effects"></g>
@@ -2373,9 +2382,9 @@
      ========================================================================= */
   const FACTIONS = [
     { id: 0, name: "Flotta Cremisi",   type: "Umano", color: "#c42b32" },
-    { id: 1, name: "Legione d'Ottone", type: "IA",    color: "#2b6cb0" },
-    { id: 2, name: "Guardia Vapore",   type: "IA",    color: "#2b8a56" },
-    { id: 3, name: "Corp. Etere",      type: "IA",    color: "#d9911e" }
+    { id: 1, name: "Legione d'Ottone", type: "IA",    color: "#2b6cb0", style: "aggressive" },
+    { id: 2, name: "Guardia Vapore",   type: "IA",    color: "#2b8a56", style: "defensive" },
+    { id: 3, name: "Corp. Etere",      type: "IA",    color: "#d9911e", style: "balanced" }
   ];
 
   const CONTINENTS = {
@@ -2487,7 +2496,7 @@
     { id: "north_eu",    name: "Europa Sett.",    cont: "EU", lon: 14,   lat: 51,  adj: ["britain", "scandinavia", "west_eu", "south_eu", "ukraine"] },
     { id: "west_eu",     name: "Europa Occ.",     cont: "EU", lon: -1,   lat: 44,  adj: ["britain", "north_eu", "south_eu", "north_africa"] },
     { id: "south_eu",    name: "Europa Merid.",   cont: "EU", lon: 16,   lat: 42,  adj: ["north_eu", "west_eu", "ukraine", "north_africa", "egypt", "middle_east"] },
-    { id: "ukraine",     name: "Ucraina",         cont: "EU", lon: 38,   lat: 54,  adj: ["scandinavia", "north_eu", "south_eu", "ural", "afghanistan", "middle_east"] },
+    { id: "ukraine",     name: "Russia Europea",  cont: "EU", lon: 38,   lat: 54,  adj: ["scandinavia", "north_eu", "south_eu", "ural", "afghanistan", "middle_east"] },
 
     // AFRICA (6)
     { id: "north_africa",name: "Nord Africa",     cont: "AF", lon: 2,    lat: 23,  adj: ["brazil", "west_eu", "south_eu", "egypt", "east_africa", "congo"] },
@@ -2498,17 +2507,17 @@
     { id: "madagascar",  name: "Madagascar",      cont: "AF", lon: 47,   lat: -19, adj: ["east_africa", "south_africa"] },
 
     // ASIA (12)
-    { id: "ural",        name: "Urali",           cont: "AS", lon: 64,   lat: 60,  adj: ["ukraine", "siberia", "china", "afghanistan"] },
-    { id: "siberia",     name: "Siberia",         cont: "AS", lon: 92,   lat: 62,  adj: ["ural", "yakutsk", "irkutsk", "mongolia", "china"] },
+    { id: "ural",        name: "Urali",           cont: "AS", lon: 64,   lat: 60,  adj: ["ukraine", "siberia", "afghanistan"] },
+    { id: "siberia",     name: "Siberia",         cont: "AS", lon: 92,   lat: 62,  adj: ["ural", "yakutsk", "irkutsk", "mongolia", "china", "afghanistan"] },
     { id: "yakutsk",     name: "Jacuzia",         cont: "AS", lon: 124,  lat: 65,  adj: ["siberia", "irkutsk", "kamchatka"] },
-    { id: "irkutsk",     name: "Čita",            cont: "AS", lon: 118,  lat: 54,  adj: ["siberia", "yakutsk", "kamchatka", "mongolia"] },
-    { id: "kamchatka",   name: "Kamchatka",       cont: "AS", lon: 155,  lat: 60,  adj: ["yakutsk", "irkutsk", "mongolia", "japan", "alaska"] },
-    { id: "mongolia",    name: "Mongolia",        cont: "AS", lon: 108,  lat: 45,  adj: ["siberia", "irkutsk", "kamchatka", "china", "japan"] },
-    { id: "japan",       name: "Giappone",        cont: "AS", lon: 139,  lat: 36,  adj: ["kamchatka", "mongolia"] },
-    { id: "afghanistan", name: "Afghanistan",     cont: "AS", lon: 64,   lat: 38,  adj: ["ukraine", "ural", "china", "india", "middle_east"] },
+    { id: "irkutsk",     name: "Čita",            cont: "AS", lon: 118,  lat: 54,  adj: ["siberia", "yakutsk", "kamchatka", "mongolia", "china", "japan"] },
+    { id: "kamchatka",   name: "Kamchatka",       cont: "AS", lon: 155,  lat: 60,  adj: ["yakutsk", "irkutsk", "japan", "alaska"] },
+    { id: "mongolia",    name: "Mongolia",        cont: "AS", lon: 108,  lat: 45,  adj: ["siberia", "irkutsk", "china", "japan"] },
+    { id: "japan",       name: "Giappone",        cont: "AS", lon: 139,  lat: 36,  adj: ["kamchatka", "mongolia", "china", "irkutsk"] },
+    { id: "afghanistan", name: "Afghanistan",     cont: "AS", lon: 64,   lat: 38,  adj: ["ukraine", "ural", "siberia", "china", "india", "middle_east"] },
     { id: "middle_east", name: "Medio Oriente",   cont: "AS", lon: 45,   lat: 27,  adj: ["ukraine", "south_eu", "egypt", "east_africa", "afghanistan", "india"] },
     { id: "india",       name: "India",           cont: "AS", lon: 79,   lat: 21,  adj: ["middle_east", "afghanistan", "china", "siam"] },
-    { id: "china",       name: "Cina",            cont: "AS", lon: 103,  lat: 33,  adj: ["ural", "siberia", "mongolia", "afghanistan", "india", "siam"] },
+    { id: "china",       name: "Cina",            cont: "AS", lon: 103,  lat: 33,  adj: ["siberia", "irkutsk", "mongolia", "japan", "afghanistan", "india", "siam"] },
     { id: "siam",        name: "Siam",            cont: "AS", lon: 102,  lat: 15,  adj: ["india", "china", "indonesia"] },
 
     // OCEANIA (4)
@@ -2536,6 +2545,8 @@
     ["brazil", "north_africa", false],
     ["east_africa", "madagascar", false],
     ["south_africa", "madagascar", false],
+    ["east_us", "central_am", false],
+    ["east_africa", "middle_east", false],
     ["kamchatka", "japan", false],
     ["mongolia", "japan", false],
     ["siam", "indonesia", false],
@@ -2563,7 +2574,7 @@
     380: "south_eu", 300: "south_eu", 642: "south_eu", 100: "south_eu",
     348: "south_eu", 191: "south_eu", 705: "south_eu", 70: "south_eu",
     688: "south_eu", 499: "south_eu", 8: "south_eu", 807: "south_eu",
-    804: "ukraine", 112: "ukraine", 498: "ukraine", 233: "ukraine", 428: "ukraine", 440: "ukraine",
+    804: "ukraine", 112: "ukraine", 498: "south_eu", 233: "north_eu", 428: "north_eu", 440: "north_eu",
     504: "north_africa", 732: "north_africa", 12: "north_africa", 788: "north_africa",
     478: "north_africa", 466: "north_africa", 562: "north_africa", 148: "north_africa",
     686: "north_africa", 270: "north_africa", 624: "north_africa", 324: "north_africa",
@@ -2658,19 +2669,46 @@
       ],
       island: (lon, lat) => lat < 30 ? "west_us" : "alaska"
     },
-    // RUSSIA: Ucraina (Russia europea, fino agli Urali), Urali, Siberia, Čita (Transbaikalia/Amur), Jacuzia, Kamchatka (Estremo Oriente + Čukotka oltre il 180°)
-    643: {
-      lonBase: 0,
+    // RUSSIA: Russia Europea (a ovest del Volga-Kama), Urali (Volga-Urali e Siberia occidentale),
+    // Siberia (Siberia centrale fino al Bajkal), Cita (Transbajkalia e Amur), Jacuzia, Kamchatka (Estremo Oriente + Cukotka oltre il 180°).
+    // I confini interni seguono tracciati approssimati di fiumi, catene montuose e limiti amministrativi.
+    643: (() => {
+      // Volga e Kama: Russia Europea | Urali (da sud a nord)
+      const A = [[49.6, 40], [49.6, 45.9], [48.4, 46.4], [47.0, 47.0], [45.6, 47.9], [44.7, 48.6], [45.3, 50.0], [46.0, 51.5], [47.8, 52.3], [49.9, 53.1], [49.2, 54.1], [48.4, 54.6], [49.3, 55.8], [50.2, 57.5], [50.0, 59.5], [51.0, 61.5], [52.5, 63.5], [54.0, 65.5], [55.0, 67.0], [57.0, 68.5], [60.0, 69.5], [60.0, 85]];
+      // Limite orientale dei monti Urali/Tjumen: Urali | Siberia (da sud a nord)
+      const B = [[74.0, 40], [74.0, 54.5], [75.0, 56.5], [75.5, 58.5], [78.0, 60.0], [81.5, 61.8], [83.0, 63.5], [84.5, 65.5], [85.0, 67.5], [83.5, 69.5], [82.0, 71.5], [81.0, 73.5], [80.0, 85]];
+      // Sajany - Bajkal - Irkutsk/Buriazia: Siberia | Cita (da sud a nord), termina nel triplo confine T1
+      const C = [[103.0, 40], [103.0, 51.2], [104.4, 51.6], [106.5, 52.6], [108.4, 54.0], [109.6, 55.6], [109.0, 57.0], [112.5, 57.6], [116.0, 58.3]];
+      // Evenkia / Irkutsk - Jacuzia: Siberia | Jacuzia (da T1 verso nord)
+      const D = [[116.0, 58.3], [112.5, 59.5], [109.5, 60.3], [107.5, 61.0], [106.5, 62.5], [106.8, 64.5], [107.5, 66.5], [108.5, 68.5], [109.5, 70.5], [111.5, 72.0], [113.0, 73.5], [113.0, 85]];
+      // Stanovoj: Cita | Jacuzia (da T1 a T2)
+      const E = [[116.0, 58.3], [118.5, 58.0], [121.0, 57.5], [124.0, 56.6], [127.5, 56.4], [130.5, 56.6], [133.5, 57.4], [136.5, 58.6], [139.5, 59.6], [142.5, 60.8]];
+      // Costa di Ohotsk / Sakalin: Cita | Kamchatka (da T2 verso sud)
+      const G = [[142.5, 60.8], [143.5, 59.7], [144.7, 58.0], [144.7, 40]];
+      // Colline di Kolyma: Jacuzia | Kamchatka (da T2 verso nord)
+      const F = [[142.5, 60.8], [144.0, 62.0], [145.5, 62.9], [147.5, 63.0], [149.5, 64.5], [152.5, 65.8], [157.0, 66.8], [160.0, 68.2], [161.0, 69.3], [161.5, 85]];
+      const rev = a => a.slice().reverse();
+      return {
+        lonBase: 0,
+        regions: [
+          { id: "ukraine",   pts: [[10, 40], ...A, [10, 85]] },
+          { id: "ural",      pts: [...A, [80, 85], ...rev(B).slice(1)] },
+          { id: "siberia",   pts: [...B, [113.0, 85], ...rev(D).slice(1), ...rev(C).slice(1, -1), [103.0, 40]].filter((q, i, arr) => i === 0 || q[0] !== arr[i - 1][0] || q[1] !== arr[i - 1][1]) },
+          { id: "irkutsk",   pts: [...C, ...E.slice(1), ...G.slice(1), [103.0, 40]] },
+          { id: "yakutsk",   pts: [...D, [161.5, 85], ...rev(F).slice(1), ...rev(E).slice(1, -1)] },
+          { id: "kamchatka", pts: [...F, [180, 85], [180, 40], ...rev(G).slice(0, -1)] },
+          { id: "kamchatka", pts: [[180, 40], [215, 40], [215, 85], [180, 85]], shift: -360 }
+        ],
+        island: (lon, lat) => (lat > 69 && lon > 50 && lon < 70) ? "ural" : null   // Novaja Zemlja
+      };
+    })(),
+    // FRANCIA: la Guyana francese (isola d'oltremare) appartiene al Sud America
+    250: {
+      lonBase: -180,
       regions: [
-        { id: "ukraine",   pts: [[10, 40], [61, 40], [61, 50], [59, 52], [60, 56], [60.5, 62], [64, 67.5], [66.5, 69], [66.5, 85], [10, 85]] },
-        { id: "ural",      pts: [[61, 40], [84, 40], [84, 85], [66.5, 85], [66.5, 69], [64, 67.5], [60.5, 62], [60, 56], [59, 52], [61, 50]] },
-        { id: "siberia",   pts: [[84, 40], [106, 40], [106, 85], [84, 85]] },
-        { id: "irkutsk",   pts: [[106, 40], [145, 40], [145, 60], [106, 60]] },
-        { id: "yakutsk",   pts: [[106, 60], [150, 60], [150, 85], [106, 85]] },
-        { id: "kamchatka", pts: [[145, 40], [180, 40], [180, 85], [150, 85], [150, 60], [145, 60]] },
-        { id: "kamchatka", pts: [[180, 40], [215, 40], [215, 85], [180, 85]], shift: -360 }
+        { id: "west_eu", pts: [[-12, 38], [14, 38], [14, 56], [-12, 56]] }
       ],
-      island: (lon, lat) => (lat > 69 && lon > 50 && lon < 70) ? "ural" : null   // Nuova Zemlja
+      island: (lon, lat) => lat < 15 ? "venezuela" : "west_eu"
     },
     // AUSTRALIA: Occidentale / Orientale lungo il meridiano 135°E (Tasmania all'Orientale)
     36: {
@@ -2706,16 +2744,22 @@
       const dist = d3.geoDistance(a, b) * 180 / Math.PI;
       const n = Math.ceil(dist / stepDeg);
       if (n > 1) {
-        const interp = d3.geoInterpolate(a, b);
-        let prevLon = a[0];
+        // direzione canonica: due anelli che condividono il lato generano gli stessi punti
+        const fwd = a[0] < b[0] || (a[0] === b[0] && a[1] <= b[1]);
+        const s0 = fwd ? a : b, s1 = fwd ? b : a;
+        const interp = d3.geoInterpolate(s0, s1);
+        const mid = [];
+        let prevLon = s0[0];
         for (let k = 1; k < n; k++) {
           const p = interp(k / n);
           let lon = p[0];
           while (lon - prevLon > 180) lon -= 360;
           while (lon - prevLon < -180) lon += 360;
-          out.push([lon, p[1]]);
+          mid.push([lon, p[1]]);
           prevLon = lon;
         }
+        if (!fwd) mid.reverse();
+        mid.forEach(p => out.push(p));
       }
     }
     out.push([ring[ring.length - 1][0], ring[ring.length - 1][1]]);
@@ -2772,7 +2816,7 @@
     return "M" + pts.map(p => p[0].toFixed(1) + "," + p[1].toFixed(1)).join("L") + "Z";
   }
 
-  function splitCountryFeature(rule, feature, projection, outRings) {
+  function splitCountryFeature(rule, feature, outRings) {
     const polys = feature.geometry.type === "Polygon" ? [feature.geometry.coordinates] : feature.geometry.coordinates;
     const rawRings = polys.map(p => p[0]).filter(r => r && r.length >= 4);
     const maxN = Math.max(...rawRings.map(r => r.length));
@@ -2790,14 +2834,8 @@
 
     const pushRing = (id, lonlat, shift) => {
       if (!outRings[id]) return;
-      const xy = [];
-      lonlat.forEach(([lon, lat]) => {
-        const p = projection([lon + shift, lat]);
-        if (!p || !isFinite(p[0]) || !isFinite(p[1])) return;
-        const prev = xy[xy.length - 1];
-        if (!prev || Math.abs(prev[0] - p[0]) > 0.04 || Math.abs(prev[1] - p[1]) > 0.04) xy.push(p);
-      });
-      if (xy.length >= 3 && Math.abs(ringSignedArea(xy)) >= 1.0) outRings[id].push(xy);
+      const ring = lonlat.map(([lon, lat]) => [lon + shift, lat]);
+      if (ring.length >= 4) outRings[id].push(ring);
     };
 
     rawRings.forEach(raw => {
@@ -2971,7 +3009,7 @@
 
         const rule = SPLIT_RULES[idNum];
         if (rule) {
-          splitCountryFeature(rule, topojson.feature(world, geom), projection, splitRings);
+          splitCountryFeature(rule, topojson.feature(world, geom), splitRings);
         } else {
           const terrId = ISO_TO_TERRITORY[idNum];
           if (terrId && groupedGeoms[terrId]) {
@@ -2980,12 +3018,44 @@
         }
       });
 
+      const projectRing = lonlat => {
+        const xy = [];
+        lonlat.forEach(([lon, lat]) => {
+          const p = projection([lon, lat]);
+          if (!p || !isFinite(p[0]) || !isFinite(p[1])) return;
+          const prev = xy[xy.length - 1];
+          if (!prev || Math.abs(prev[0] - p[0]) > 0.04 || Math.abs(prev[1] - p[1]) > 0.04) xy.push(p);
+        });
+        return (xy.length >= 3 && Math.abs(ringSignedArea(xy)) >= 1.0) ? ringToPath(xy) : null;
+      };
+      const closeRing = rg => (rg[0][0] === rg[rg.length - 1][0] && rg[0][1] === rg[rg.length - 1][1]) ? rg : rg.concat([rg[0]]);
+
       TERRITORIES_META.forEach(t => {
         const parts = [];
+        const pieces = splitRings[t.id];
+        const hasMerged = groupedGeoms[t.id].length > 0;
+        let mergedGeom = hasMerged ? topojson.merge(world, groupedGeoms[t.id]) : null;
 
-        if (groupedGeoms[t.id].length > 0) {
-          const merged = topojson.merge(world, groupedGeoms[t.id]);
-          extractRings(merged).forEach(rawRing => {
+        if (hasMerged && pieces.length > 0 && typeof polygonClipping !== "undefined") {
+          // Territorio composto da paesi interi + ritagli (es. Ucraina/Bielorussia + Russia europea):
+          // unione in lon/lat, così non resta alcun confine interno.
+          try {
+            const polys = extractRings(mergedGeom).map(r => [closeRing(densifyGreatCircle(r, 0.5))]);
+            pieces.forEach(r => polys.push([closeRing(r)]));
+            const united = polygonClipping.union(...polys);
+            united.forEach(poly => poly.forEach(rg => {
+              const d = projectRing(densifyClosed(closeRing(rg), 0.5));
+              if (d) parts.push(d);
+            }));
+            mergedGeom = null;
+            pieces.length = 0;
+          } catch (e) {
+            console.warn("Unione fallita per", t.id, e);
+          }
+        }
+
+        if (mergedGeom) {
+          extractRings(mergedGeom).forEach(rawRing => {
             const ring = ensureCCWRing(rawRing);
             if (ring.length < 4) return;
             const polyFeat = {
@@ -2999,7 +3069,10 @@
           });
         }
 
-        splitRings[t.id].forEach(r => parts.push(ringToPath(r)));
+        pieces.forEach(r => {
+          const d = projectRing(r);
+          if (d) parts.push(d);
+        });
 
         geoPathsByTerritory[t.id] = parts.length > 0
           ? parts.join(" ")
@@ -3290,7 +3363,42 @@
 
     buildMapSVG();
     addLog("Campagna avviata! Consulta il tuo <strong>Obiettivo Segreto</strong> nella barra in basso.", "system");
+    FACTIONS.filter(f => f.style).forEach(f => addLog(`<strong>${f.name}</strong>: condotta <em>${AI_PROFILES[f.style].label.toLowerCase()}</em>.`, "system"));
     startTurn(0);
+  }
+
+  /* Confini tra continenti: per ogni territorio si traccia il contorno (spesso) ritagliato
+     sulle superfici dei territori di ALTRI continenti. Le due meta' affiancate danno una
+     fascia continua centrata sul confine; le coste e i confini interni restano sottili. */
+  function buildContinentBorders() {
+    const layer = document.getElementById("layer-continent-borders");
+    if (!layer) return;
+    layer.innerHTML = "";
+    const terrs = Object.values(state.territories);
+    const defs = document.createElementNS(svgNS, "defs");
+    layer.appendChild(defs);
+    Object.keys(CONTINENTS).forEach(cId => {
+      const clip = document.createElementNS(svgNS, "clipPath");
+      clip.setAttribute("id", `cb-clip-${cId}`);
+      terrs.filter(t => t.cont !== cId).forEach(t => {
+        const pa = document.createElementNS(svgNS, "path");
+        pa.setAttribute("d", t.d);
+        pa.setAttribute("clip-rule", "evenodd");
+        clip.appendChild(pa);
+      });
+      defs.appendChild(clip);
+      const g = document.createElementNS(svgNS, "g");
+      g.setAttribute("clip-path", `url(#cb-clip-${cId})`);
+      terrs.filter(t => t.cont === cId).forEach(t => {
+        const pa = document.createElementNS(svgNS, "path");
+        pa.setAttribute("d", t.d);
+        pa.setAttribute("class", "continent-border");
+        pa.setAttribute("fill", "none");
+        pa.setAttribute("fill-rule", "evenodd");
+        g.appendChild(pa);
+      });
+      layer.appendChild(g);
+    });
   }
 
   function buildMapSVG() {
@@ -3301,6 +3409,7 @@
     seaLayer.innerHTML = "";
     terrLayer.innerHTML = "";
     tokenLayer.innerHTML = "";
+    buildContinentBorders();
 
     SEA_LINKS.forEach(([idA, idB, wrap], idx) => {
       const a = state.territories[idA];
@@ -3529,6 +3638,7 @@
 
       const chip = document.createElement("div");
       chip.className = `hud-faction-chip ${state.activeFaction === f.id ? "active-turn" : ""} ${owned.length === 0 ? "eliminated" : ""}`;
+      if (f.style) chip.title = `${f.name} \u2014 condotta ${AI_PROFILES[f.style].label.toLowerCase()}`;
       chip.innerHTML = `
         <span class="faction-swatch" style="background:${f.color};"></span>
         <div>
@@ -3867,6 +3977,30 @@
     vecLayer.appendChild(ring);
   }
 
+  /* Colloca la modale sull'oceano meridionale (sotto Sud America e Africa, tra gli
+     Atlantici e l'Indiano), l'area libera piu' ampia: non copre nessun territorio.
+     Coordinate SVG (viewBox 1200x620) convertite in pixel del riquadro mappa. */
+  function positionAIDispatchModal(modal) {
+    try {
+      const svgEl = document.getElementById("world-map");
+      const vp = document.getElementById("map-viewport");
+      const ctm = svgEl.getScreenCTM();
+      if (!ctm) return;
+      const vr = vp.getBoundingClientRect();
+      const toPx = (x, y) => ({ x: ctm.a * x + ctm.e - vr.left, y: ctm.d * y + ctm.f - vr.top });
+      const w = Math.max(200, Math.min(300, ctm.a * 330));
+      modal.style.width = w + "px";
+      const c = toPx(700, 490);
+      let left = c.x - w / 2;
+      let top = c.y;
+      const h = modal.offsetHeight || 110;
+      left = Math.max(8, Math.min(vr.width - w - 8, left));
+      top = Math.max(8, Math.min(vr.height - h - 8, top));
+      modal.style.left = left + "px";
+      modal.style.top = top + "px";
+    } catch (e) { /* posizione CSS di riserva */ }
+  }
+
   function showAIDispatch(factionId, phaseTag, htmlMessage, vectorPair = null, durationMs = 5000) {
     dismissAIDispatch();
     if (state.isGameOver) return Promise.resolve();
@@ -3885,6 +4019,7 @@
     const bar = document.getElementById("ai-dispatch-timer-bar");
     bar.style.transition = "none";
     bar.style.transform = "scaleX(1)";
+    positionAIDispatchModal(modal);
     modal.classList.add("open");
     void bar.offsetWidth;
     bar.style.transition = `transform ${durationMs}ms linear`;
@@ -3961,6 +4096,7 @@
 
     const owned = Object.values(state.territories).filter(t => t.owner === factionId);
     if (owned.length === 0) {
+      state.activeFaction = factionId;
       advanceToNextFaction();
       return;
     }
@@ -4000,8 +4136,13 @@
 
   function advanceToNextFaction() {
     if (checkVictoryCondition()) return;
-    let next = (state.activeFaction + 1) % FACTIONS.length;
-    if (next === 0) state.turn++;
+    // Passa alla prossima fazione ancora in gioco (salta quelle eliminate senza ricorsione)
+    let next = state.activeFaction;
+    for (let i = 0; i < FACTIONS.length; i++) {
+      next = (next + 1) % FACTIONS.length;
+      if (next === 0) state.turn++;
+      if (Object.values(state.territories).some(t => t.owner === next)) break;
+    }
     startTurn(next);
   }
 
@@ -4362,18 +4503,378 @@
   /* =========================================================================
      10. INTELLIGENZA ARTIFICIALE (CON TRIS AUTOMATICO E PESCA CARTE)
      ========================================================================= */
+  /* --- Probabilità esatta di conquista, con le regole dei dadi di questo gioco ---
+     (attaccante: min(3, guarnigione-1) dadi; difensore: min(3, guarnigione) dadi;
+     coppie confrontate dalla più alta; il pareggio va al difensore) */
+  const AI_DICE_CACHE = {};
+  function aiDiceOutcomes(na, nd) {
+    const key = na + "," + nd;
+    if (AI_DICE_CACHE[key]) return AI_DICE_CACHE[key];
+    const combos = Math.pow(6, na + nd);
+    const pairs = Math.min(na, nd);
+    const counts = {};
+    for (let c = 0; c < combos; c++) {
+      let x = c;
+      const a = [], d = [];
+      for (let i = 0; i < na; i++) { a.push(x % 6); x = Math.floor(x / 6); }
+      for (let i = 0; i < nd; i++) { d.push(x % 6); x = Math.floor(x / 6); }
+      a.sort((p, q) => q - p);
+      d.sort((p, q) => q - p);
+      let al = 0, dl = 0;
+      for (let i = 0; i < pairs; i++) { if (a[i] > d[i]) dl++; else al++; }
+      const k = al + "," + dl;
+      counts[k] = (counts[k] || 0) + 1;
+    }
+    AI_DICE_CACHE[key] = Object.entries(counts).map(([k, v]) => {
+      const [al, dl] = k.split(",").map(Number);
+      return [al, dl, v / combos];
+    });
+    return AI_DICE_CACHE[key];
+  }
+
+  const AI_WIN_CACHE = new Map();
+  /* a = Automi che possono attaccare (guarnigione - 1), d = difensori */
+  function aiWinProb(a, d) {
+    if (d <= 0) return 1;
+    if (a <= 0) return 0;
+    a = Math.min(a, 120);
+    d = Math.min(d, 120);
+    const key = a * 256 + d;
+    const hit = AI_WIN_CACHE.get(key);
+    if (hit !== undefined) return hit;
+    let p = 0;
+    for (const [al, dl, pr] of aiDiceOutcomes(Math.min(3, a), Math.min(3, d))) {
+      p += pr * aiWinProb(a - al, d - dl);
+    }
+    AI_WIN_CACHE.set(key, p);
+    return p;
+  }
+
+  /* --- Personalità delle tre potenze avversarie ---
+     minOdds    probabilità minima di conquista per attaccare un bersaglio normale
+     keyOdds    idem per bersagli decisivi (completano un continente, ne spezzano uno
+                nemico, eliminano una fazione, servono all'obiettivo segreto)
+     stopOdds   sotto questa probabilità l'IA interrompe un assalto già iniziato
+     maxAttacks offensive massime per turno
+     lossWeight penalità per ogni difensore da abbattere (costo in Automi)
+     caution    quota della minaccia sul territorio d'attacco da non scoprire
+     offWeight  quanta parte della forza necessaria all'offensiva accumula sul fronte
+     defFactor  quanta parte della minaccia vicina vuole coprire con la guarnigione
+     moveFrac   quota di truppe trasferita nel territorio appena conquistato
+     compact    preferenza per conquiste che accorciano il fronte (chiudono confini)
+     fbOff/fbDef  peso di offesa/difesa quando i rinforzi "in eccesso" vanno distribuiti */
+  const AI_PROFILES = {
+    aggressive: { key: "aggressive", label: "Aggressiva", minOdds: 0.44, keyOdds: 0.30, stopOdds: 0.18,
+                  maxAttacks: 8, lossWeight: 0.04, caution: 0.0, offWeight: 1.0, defFactor: 0.20,
+                  moveFrac: 0.9, compact: 0.0, fbOff: 1.0, fbDef: 0.15 },
+    defensive:  { key: "defensive", label: "Difensiva", minOdds: 0.74, keyOdds: 0.52, stopOdds: 0.40,
+                  maxAttacks: 3, lossWeight: 0.14, caution: 0.5, offWeight: 0.45, defFactor: 0.75,
+                  moveFrac: 0.5, compact: 1.2, fbOff: 0.15, fbDef: 1.0 },
+    balanced:   { key: "balanced", label: "Bilanciata", minOdds: 0.62, keyOdds: 0.42, stopOdds: 0.30,
+                  maxAttacks: 5, lossWeight: 0.08, caution: 0.30, offWeight: 0.8, defFactor: 0.45,
+                  moveFrac: 0.7, compact: 0.5, fbOff: 0.6, fbDef: 0.6 }
+  };
+
+  function aiProfileFor(factionId) {
+    const style = FACTIONS[factionId] && FACTIONS[factionId].style;
+    return AI_PROFILES[style] || AI_PROFILES.balanced;
+  }
+
+  /* --- Percezione del campo --- */
+  function aiTerrs() { return Object.values(state.territories); }
+  function aiEnemyNeighbors(t) {
+    return t.adj.map(id => state.territories[id]).filter(n => n.owner !== t.owner);
+  }
+  function aiThreat(t) {
+    return aiEnemyNeighbors(t).reduce((s, n) => s + Math.max(0, n.troops - 1), 0);
+  }
+
+  /* Che cosa serve all'obiettivo segreto di questa fazione */
+  function aiGoal(fid) {
+    const goal = { conts: {}, destroy: null, count: false };
+    const obj = state.objectives[fid];
+    if (!obj) return goal;
+    const pairs = {
+      obj_eu_oc_plus: ["EU", "OC"], obj_eu_sa_plus: ["EU", "SA"], obj_as_sa: ["AS", "SA"],
+      obj_as_af: ["AS", "AF"], obj_na_af: ["NA", "AF"], obj_na_oc: ["NA", "OC"]
+    };
+    if (pairs[obj.id]) {
+      pairs[obj.id].forEach(c => { goal.conts[c] = 1; });
+      if (obj.id.endsWith("_plus")) {
+        // terzo continente: il più avanzato tra quelli non obbligatori
+        let best = null, bestFrac = -1;
+        Object.keys(CONTINENTS).forEach(c => {
+          if (goal.conts[c]) return;
+          const ts = aiTerrs().filter(t => t.cont === c);
+          const frac = ts.filter(t => t.owner === fid).length / ts.length;
+          if (frac > bestFrac) { bestFrac = frac; best = c; }
+        });
+        if (best) goal.conts[best] = 0.8;
+      }
+    }
+    if (obj.targetFaction !== undefined) {
+      const alive = aiTerrs().some(t => t.owner === obj.targetFaction);
+      if (alive) goal.destroy = obj.targetFaction;
+      else goal.count = true;
+    }
+    if (obj.id === "obj_24_terrs" || obj.id === "obj_18_two_troops") goal.count = true;
+    return goal;
+  }
+
+  /* Valore strategico di un bersaglio (>= 1) e se è "decisivo" */
+  function aiTargetValue(fid, def, goal) {
+    let value = 1, key = false;
+    const cont = CONTINENTS[def.cont];
+    const contTerrs = aiTerrs().filter(t => t.cont === def.cont);
+    const total = contTerrs.length;
+    const mine = contTerrs.filter(t => t.owner === fid).length;
+    const theirs = contTerrs.filter(t => t.owner === def.owner).length;
+
+    if (mine === total - 1) {
+      value += 2 + cont.bonus * 0.8;                      // completa il continente
+      key = true;
+    } else if (mine / total >= 0.5) {
+      value += 0.6 + (mine / total) * cont.bonus * 0.4;   // consolida un continente avviato
+    }
+    if (theirs === total) {
+      value += 1.5 + cont.bonus * 0.7;                    // spezza il bonus continente di un rivale
+      key = true;
+    }
+    if (goal.conts[def.cont]) value += 1.2 * goal.conts[def.cont] + 1.5 * (mine / total);
+    if (goal.destroy === def.owner) {
+      value += 2;
+      if (aiTerrs().filter(t => t.owner === def.owner).length <= 3) { value += 1.5; key = true; }
+    }
+    if (aiTerrs().filter(t => t.owner === def.owner).length === 1) {
+      value += 3 + (state.hands[def.owner] || []).length * 0.6;   // ultima provincia: elimina e ruba le carte
+      key = true;
+    }
+    if (goal.count) value += 0.5;
+    return { value, key };
+  }
+
+  /* Miglior offensiva possibile dal territorio t e forza necessaria per condurla */
+  function aiPlan(t, fid, P, goal) {
+    let best = null;
+    t.adj.forEach(adjId => {
+      const d = state.territories[adjId];
+      if (d.owner === fid) return;
+      const { value, key } = aiTargetValue(fid, d, goal);
+      const odds = Math.min(0.95, (key ? P.keyOdds : P.minOdds) + 0.05);
+      let need = 2;
+      while (need < d.troops + 30 && aiWinProb(need - 1, d.troops) < odds) need++;
+      const ratio = value / (1 + Math.max(0, need - t.troops) * 0.18);
+      if (!best || ratio > best.ratio) best = { def: d, value, need, ratio };
+    });
+    return best;
+  }
+
+  /* Guarnigione desiderata per un territorio di frontiera */
+  function aiDesired(t, fid, P, goal) {
+    const threat = aiThreat(t);
+    if (aiEnemyNeighbors(t).length === 0) return { desired: 1, threat: 0, plan: null, prio: 1 };
+    const plan = aiPlan(t, fid, P, goal);
+    const desired = Math.max(1 + Math.ceil(threat * P.defFactor), plan ? Math.round(plan.need * P.offWeight) : 0);
+    const contTerrs = aiTerrs().filter(x => x.cont === t.cont);
+    const holdsAll = contTerrs.every(x => x.owner === fid);
+    const prio = 1 + (holdsAll ? 0.6 : 0) + (goal.conts[t.cont] ? 0.3 : 0);
+    return { desired, threat, plan, prio };
+  }
+
+  /* Quanto la conquista di def chiude (+) o apre (-) fronti per la fazione */
+  function aiBorderChange(fid, def) {
+    let closed = 0, opened = 0;
+    def.adj.forEach(id => {
+      const n = state.territories[id];
+      if (n.owner === fid) {
+        const enemies = aiEnemyNeighbors(n);
+        if (enemies.length === 1 && enemies[0].id === def.id) closed++;
+      } else {
+        const touchesUs = n.adj.some(x => x !== def.id && state.territories[x].owner === fid);
+        if (!touchesUs) opened++;
+      }
+    });
+    return closed - 0.5 * opened;
+  }
+
+  /* Candidati all'attacco, dal migliore */
+  function aiAttackCandidates(fid, P, goal) {
+    const out = [];
+    aiTerrs().forEach(atk => {
+      if (atk.owner !== fid || atk.troops < 2) return;
+      atk.adj.forEach(adjId => {
+        const def = state.territories[adjId];
+        if (def.owner === fid) return;
+        const a = atk.troops - 1;
+        const p = aiWinProb(a, def.troops);
+        const { value, key } = aiTargetValue(fid, def, goal);
+        if (p < (key ? P.keyOdds : P.minOdds)) return;
+
+        // prudenza: non scoprire un territorio che ha altri nemici alle porte
+        if (!key && P.caution > 0) {
+          const others = aiEnemyNeighbors(atk).filter(n => n.id !== def.id)
+            .reduce((s, n) => s + Math.max(0, n.troops - 1), 0);
+          const leftover = atk.troops - Math.ceil(def.troops * 0.9);
+          if (leftover < others * P.caution) return;
+        }
+        const score = value * p - P.lossWeight * def.troops + 0.015 * (a - def.troops)
+                      + (P.compact ? P.compact * 0.6 * aiBorderChange(fid, def) * p : 0);
+        out.push({ atk, def, p, value, key, score });
+      });
+    });
+    return out.sort((x, y) => y.score - x.score);
+  }
+
+  /* Quanti Automi spostare nel territorio appena conquistato */
+  function aiConquestMove(atk, def, lastDice, P) {
+    const maxMove = atk.troops - 1;
+    const minMove = Math.min(lastDice, maxMove);
+    const tA = aiThreat(atk), tD = aiThreat(def);
+    let move;
+    if (tA === 0 && tD === 0) move = Math.round(maxMove * P.moveFrac);
+    else if (tA === 0) move = maxMove;
+    else if (tD === 0) move = minMove;
+    else move = Math.round(maxMove * (0.5 * (tD / (tA + tD)) + 0.5 * P.moveFrac));
+    return Math.max(minMove, Math.min(maxMove, move));
+  }
+
+  /* Rinforzi: prima dove la guarnigione è sotto il livello desiderato (difesa e forza
+     d'urto per l'offensiva scelta), poi dove rendono di più secondo la personalità. */
+  async function aiDeploy(fid, P, goal) {
+    const owned = aiTerrs().filter(t => t.owner === fid);
+    const frontier = owned.filter(t => aiEnemyNeighbors(t).length > 0);
+    const targets = frontier.length > 0 ? frontier : owned;
+    const info = new Map(targets.map(t => [t.id, aiDesired(t, fid, P, goal)]));
+
+    let pool = state.reinforcementsLeft;
+    const delay = pool > 14 ? 90 : pool > 8 ? 180 : 320;
+    while (pool > 0 && !state.isGameOver) {
+      let pick = null, bestDeficit = 0;
+      targets.forEach(t => {
+        const inf = info.get(t.id);
+        const deficit = (inf.desired - t.troops) * inf.prio * (1 + 0.15 * (inf.plan ? inf.plan.ratio : 0));
+        if (deficit > bestDeficit) { bestDeficit = deficit; pick = t; }
+      });
+      if (!pick) {
+        let bestScore = -1;
+        targets.forEach(t => {
+          const inf = info.get(t.id);
+          const s = P.fbOff * (inf.plan ? inf.plan.ratio : 0) + P.fbDef * inf.threat / (t.troops + 1) + Math.random() * 0.01;
+          if (s > bestScore) { bestScore = s; pick = t; }
+        });
+      }
+      pick.troops += 1;
+      pool--;
+      state.reinforcementsLeft = pool;
+      SoundEngine.playGearClank();
+      animateReinforcePinch(pick.id, 1);
+      updateMapVisuals();
+      await new Promise(resolve => setTimeout(resolve, delay));
+    }
+    state.reinforcementsLeft = 0;
+  }
+
+  /* Distanza (in province amiche) dalla più vicina provincia di frontiera */
+  function aiFrontierDistance(fid) {
+    const dist = {};
+    const queue = [];
+    aiTerrs().forEach(t => {
+      if (t.owner === fid && aiEnemyNeighbors(t).length > 0) { dist[t.id] = 0; queue.push(t); }
+    });
+    while (queue.length) {
+      const cur = queue.shift();
+      cur.adj.forEach(id => {
+        const n = state.territories[id];
+        if (n.owner === fid && dist[id] === undefined) { dist[id] = dist[cur.id] + 1; queue.push(n); }
+      });
+    }
+    return dist;
+  }
+
+  /* Spostamento strategico (una mossa tra province adiacenti, come per il giocatore) */
+  function aiPickFortify(fid, P, goal) {
+    const dist = aiFrontierDistance(fid);
+    const infoCache = {};
+    const desiredOf = t => (infoCache[t.id] = infoCache[t.id] || aiDesired(t, fid, P, goal));
+    let best = null;
+
+    aiTerrs().forEach(src => {
+      if (src.owner !== fid || src.troops < 2) return;
+      const srcInfo = desiredOf(src);
+      const surplus = src.troops - Math.max(1, srcInfo.desired);
+      if (surplus <= 0) return;
+      const srcInterior = aiEnemyNeighbors(src).length === 0;
+
+      src.adj.forEach(dstId => {
+        const dst = state.territories[dstId];
+        if (dst.owner !== fid) return;
+        const dstInterior = aiEnemyNeighbors(dst).length === 0;
+        let amount = 0, score = 0;
+        if (srcInterior) {
+          // le retrovie avanzano verso il fronte
+          if (dist[dst.id] === undefined || dist[src.id] === undefined || dist[dst.id] >= dist[src.id]) return;
+          amount = surplus;
+          const dInfo = dstInterior ? null : desiredOf(dst);
+          score = surplus * (1 + (dInfo && dInfo.plan ? dInfo.plan.ratio * 0.2 : 0)) + (dist[src.id] - dist[dst.id]);
+        } else {
+          if (dstInterior) return;
+          const dInfo = desiredOf(dst);
+          const deficit = dInfo.desired - dst.troops;
+          if (deficit <= 0) return;
+          amount = Math.min(surplus, deficit);
+          score = amount * dInfo.prio;
+        }
+        if (amount > 0 && (!best || score > best.score)) best = { src, dst, amount, score };
+      });
+    });
+    return best;
+  }
+
+  /* Risolve un'offensiva fino a conquista, esaurimento o probabilità troppo bassa */
+  function aiResolveAttack(atk, def, P) {
+    let rounds = 0, lastDice = 1;
+    const startA = atk.troops, startD = def.troops;
+    while (atk.troops >= 2 && def.troops >= 1 && rounds < 60) {
+      if (rounds > 0 && aiWinProb(atk.troops - 1, def.troops) < P.stopOdds) break;
+      rounds++;
+      lastDice = Math.min(3, atk.troops - 1);
+      const aDice = rollDiceArray(lastDice);
+      const dDice = rollDiceArray(Math.min(3, def.troops));
+      const pairs = Math.min(aDice.length, dDice.length);
+      for (let i = 0; i < pairs; i++) {
+        if (aDice[i] > dDice[i]) def.troops--;
+        else atk.troops--;
+      }
+    }
+    return { rounds, lastDice, lostA: startA - atk.troops, lostD: startD - Math.max(0, def.troops) };
+  }
+
   async function runAITurn(factionId) {
+    try {
+      await aiPlayTurn(factionId);
+    } catch (err) {
+      // un errore dell'IA non deve mai bloccare la partita
+      console.error("Errore nel turno IA:", err);
+      if (!state.isGameOver && state.activeFaction === factionId) {
+        state.reinforcementsLeft = 0;
+        dismissAIDispatch();
+        advanceToNextFaction();
+      }
+    }
+  }
+
+  async function aiPlayTurn(factionId) {
     if (state.isGameOver) return;
     const f = FACTIONS[factionId];
+    const P = aiProfileFor(factionId);
 
-    const owned = Object.values(state.territories).filter(t => t.owner === factionId);
+    const owned = aiTerrs().filter(t => t.owner === factionId);
     if (owned.length === 0) {
       advanceToNextFaction();
       return;
     }
 
     // L'IA gioca automaticamente il miglior Tris se possiede 3 carte valide
-    let trisNote = "";
     const aiHand = state.hands[factionId];
     const bestTris = findBestAIValidTris(aiHand, factionId);
     if (bestTris && (aiHand.length >= 4 || bestTris.evalRes.baseBonus >= 8 || Math.random() < 0.7)) {
@@ -4383,73 +4884,31 @@
         state.discardPile.push(removed);
       });
       state.reinforcementsLeft += bestTris.evalRes.total;
-      trisNote = ` (incluso <strong>${bestTris.evalRes.label}</strong>)`;
       addLog(`<strong>${f.name}</strong> riscatta un <strong>${bestTris.evalRes.label}</strong> ottenendo <strong>+${bestTris.evalRes.total} Automi</strong>!`, "conquest");
     }
 
-    const totalDeployed = state.reinforcementsLeft;
-    let pool = totalDeployed;
-    const borderTerrs = owned.filter(t => t.adj.some(adjId => state.territories[adjId].owner !== factionId));
-    const deployTargets = borderTerrs.length > 0 ? borderTerrs : owned;
+    const goal = aiGoal(factionId);
 
-    while (pool > 0 && !state.isGameOver) {
-      deployTargets.sort((a, b) => a.troops - b.troops);
-      const pick = deployTargets[Math.floor(Math.random() * Math.min(3, deployTargets.length))];
-      pick.troops += 1;
-      pool--;
-      state.reinforcementsLeft = pool;
-
-      SoundEngine.playGearClank();
-      animateReinforcePinch(pick.id, 1);
-      updateMapVisuals();
-
-      await new Promise(resolve => setTimeout(resolve, 500));
-    }
-
-    state.reinforcementsLeft = 0;
+    // FASE 1: RINFORZI
+    await aiDeploy(factionId, P, goal);
     updateMapVisuals();
     if (state.isGameOver) return;
 
-    // FASE 2: ATTACCHI DELL'IA (ogni offensiva mostra la rotta e il dispaccio da 5s / clic)
+    // FASE 2: ATTACCHI (ogni offensiva mostra la rotta e il dispaccio da 5s / clic)
     state.phase = 2;
     updateMapVisuals();
 
     let attacksDone = 0;
-    const maxAttacks = 4;
-
-    while (!state.isGameOver && attacksDone < maxAttacks) {
-      const candidates = [];
-      Object.values(state.territories)
-        .filter(t => t.owner === factionId && t.troops >= 3)
-        .forEach(atk => {
-          atk.adj.forEach(adjId => {
-            const def = state.territories[adjId];
-            if (def.owner !== factionId && atk.troops >= def.troops + 1) {
-              candidates.push({ atk, def, advantage: atk.troops - def.troops });
-            }
-          });
-        });
-
+    while (!state.isGameOver && attacksDone < P.maxAttacks) {
+      const candidates = aiAttackCandidates(factionId, P, goal);
       if (candidates.length === 0) break;
 
-      candidates.sort((a, b) => b.advantage - a.advantage);
       const { atk, def } = candidates[0];
       attacksDone++;
 
       const prevOwnerId = def.owner;
       const prevOwner = FACTIONS[prevOwnerId].name;
-
-      let rounds = 0;
-      while (atk.troops >= 3 && def.troops >= 1 && rounds < 4) {
-        rounds++;
-        const aDice = rollDiceArray(Math.min(3, atk.troops - 1));
-        const dDice = rollDiceArray(Math.min(3, def.troops));
-        const pairs = Math.min(aDice.length, dDice.length);
-        for (let i = 0; i < pairs; i++) {
-          if (aDice[i] > dDice[i]) def.troops--;
-          else atk.troops--;
-        }
-      }
+      const res = aiResolveAttack(atk, def, P);
 
       pulseToken(atk.id);
       pulseToken(def.id);
@@ -4458,17 +4917,17 @@
       if (def.troops <= 0) {
         def.owner = factionId;
         state.conqueredThisTurn = true;
-        const moveTroops = Math.max(1, Math.floor((atk.troops - 1) * 0.75));
+        const moveTroops = aiConquestMove(atk, def, res.lastDice, P);
         atk.troops -= moveTroops;
         def.troops = moveTroops;
         SoundEngine.playBrassHorn();
         addLog(`<strong>${f.name}</strong> conquista <strong>${def.name}</strong> (${prevOwner})!`, "conquest");
         handleFactionEliminationIfAny(prevOwnerId, factionId);
-        battleMsg = `Offensiva da <strong>${atk.name}</strong>: conquistata <strong>${def.name}</strong> (${prevOwner}) con <strong>${moveTroops} Automi</strong>!`;
+        battleMsg = `Offensiva da <strong>${atk.name}</strong>: conquistata <strong>${def.name}</strong> (${prevOwner}) con <strong>${moveTroops} Automi</strong>! (perdite: ${res.lostA} attaccanti, ${res.lostD} difensori)`;
       } else {
         SoundEngine.playArmorRicochet();
         addLog(`<strong>${f.name}</strong> attacca ${def.name} da ${atk.name} (difesa resiste con ${def.troops} Aut.).`, "combat");
-        battleMsg = `Attacco da <strong>${atk.name}</strong> verso <strong>${def.name}</strong> (${prevOwner}): la guarnigione resiste con <strong>${def.troops} Automi</strong>.`;
+        battleMsg = `Attacco da <strong>${atk.name}</strong> verso <strong>${def.name}</strong> (${prevOwner}): la guarnigione resiste con <strong>${def.troops} Automi</strong>. (perdite: ${res.lostA} attaccanti, ${res.lostD} difensori)`;
       }
 
       updateMapVisuals();
@@ -4479,46 +4938,35 @@
         "2. Offensiva",
         battleMsg,
         [atk.id, def.id],
-        5000
+        4000
       );
     }
 
     if (state.isGameOver) return;
     endTurnCardAward(factionId);
 
-    // FASE 3: SPOSTAMENTO STRATEGICO DELL'IA
+    // FASE 3: SPOSTAMENTO STRATEGICO
     state.phase = 3;
     updateMapVisuals();
 
-    const interior = Object.values(state.territories).filter(t =>
-      t.owner === factionId &&
-      t.troops >= 3 &&
-      t.adj.every(adjId => state.territories[adjId].owner === factionId)
-    );
+    const move = aiPickFortify(factionId, P, goal);
+    if (move) {
+      const { src, dst, amount } = move;
+      src.troops -= amount;
+      dst.troops += amount;
+      SoundEngine.playGearClank();
+      pulseToken(src.id);
+      animateReinforcePinch(dst.id, amount);
+      addLog(`<strong>${f.name}</strong> sposta ${amount} Automi da ${src.name} a ${dst.name}.`, "system");
+      updateMapVisuals();
 
-    for (const src of interior) {
-      const friendBorder = src.adj
-        .map(id => state.territories[id])
-        .find(n => n.owner === factionId && n.adj.some(x => state.territories[x].owner !== factionId));
-      if (friendBorder) {
-        const amount = src.troops - 1;
-        src.troops = 1;
-        friendBorder.troops += amount;
-        SoundEngine.playGearClank();
-        pulseToken(src.id);
-        animateReinforcePinch(friendBorder.id, amount);
-        addLog(`<strong>${f.name}</strong> rinforza il fronte spostando ${amount} Automi a ${friendBorder.name}.`, "system");
-        updateMapVisuals();
-
-        await showAIDispatch(
-          factionId,
-          "3. Ridispiegamento",
-          `Trasferiti <strong>${amount} Automi</strong> dalle retrovie di <strong>${src.name}</strong> al fronte di <strong>${friendBorder.name}</strong>.`,
-          [src.id, friendBorder.id],
-          5000
-        );
-        break;
-      }
+      await showAIDispatch(
+        factionId,
+        "3. Ridispiegamento",
+        `Trasferiti <strong>${amount} Automi</strong> da <strong>${src.name}</strong> a <strong>${dst.name}</strong>.`,
+        [src.id, dst.id],
+        4000
+      );
     }
 
     if (!state.isGameOver) {
